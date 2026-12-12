@@ -146,44 +146,75 @@ type MsgParams = {
   serviceName: string;
   date: string;
   time: string;
-  kind?: "confirm" | "cancel" | "remind";
+  kind?: MsgKind;
   manageUrl?: string;
   lang?: MsgLang;
 };
 
-export type MsgKind = "confirm" | "cancel" | "remind";
+export type MsgKind = "confirm" | "cancel" | "remind" | "deposit";
 export type MessageTemplates = Partial<Record<MsgLang, Partial<Record<MsgKind, string>>>>;
 export const TEMPLATE_VARS = ["{cliente}", "{servico}", "{data}", "{horario}", "{estabelecimento}", "{contato}", "{link}"] as const;
+/** Etiquetas extra, só para o pedido de sinal. */
+export const DEPOSIT_VARS = ["{valor}", "{mbway}", "{prazo}"] as const;
 
 export const DEFAULT_TEMPLATES: Record<MsgLang, Record<MsgKind, string>> = {
   pt: {
     confirm: "Olá, {cliente}! Seu agendamento para {servico} em {estabelecimento} foi confirmado para o dia {data} às {horario}. Para cancelar ou reagendar, acesse: {link} (use os 4 últimos dígitos do seu telemóvel). {contato} Aguardamos você!",
     cancel: "Olá, {cliente}! Informamos que o seu agendamento para {servico} em {estabelecimento}, marcado para o dia {data} às {horario}, foi cancelado. {contato} Estamos à disposição para reagendar.",
     remind: "Olá, {cliente}! Passando para lembrar do seu horário de {servico} em {estabelecimento} amanhã, dia {data}, às {horario}. Se precisar cancelar ou reagendar: {link}. {contato} Até breve!",
+    deposit: "Olá, {cliente}! Recebemos o seu pedido de marcação de {servico} em {estabelecimento} para o dia {data} às {horario}. Para que o horário fique confirmado, é necessário um sinal de {valor}, por transferência MB WAY para o número {mbway}. Se comparecer, o valor do sinal é descontado no preço do serviço. Se não comparecer, ou não avisar com pelo menos {prazo} horas de antecedência, o sinal não será reembolsado. Assim que recebermos o pagamento, enviamos a confirmação. {contato}",
   },
   en: {
     confirm: "Hello, {cliente}! Your {servico} appointment at {estabelecimento} has been confirmed for {data} at {horario}. To cancel or reschedule, visit: {link} (use the last 4 digits of your phone number). {contato} See you soon!",
     cancel: "Hello, {cliente}! We would like to inform you that your {servico} appointment at {estabelecimento}, scheduled for {data} at {horario}, has been cancelled. {contato} We are happy to help you reschedule.",
     remind: "Hello, {cliente}! Friendly reminder of your {servico} appointment at {estabelecimento} tomorrow, {data}, at {horario}. To cancel or reschedule: {link}. {contato} See you soon!",
+    deposit: "Hello, {cliente}! We have received your booking request for {servico} at {estabelecimento} on {data} at {horario}. To confirm your appointment, a deposit of {valor} is required, by MB WAY transfer to {mbway}. If you attend, the deposit is deducted from the price of the service. If you do not attend, or do not let us know at least {prazo} hours in advance, the deposit is non-refundable. As soon as we receive the payment, we will send you the confirmation. {contato}",
   },
 };
 
-type MessageConfig = { templates: MessageTemplates; businessName: string; contact: string; contactEn?: string };
+type MessageConfig = {
+  templates: MessageTemplates;
+  businessName: string;
+  contact: string;
+  contactEn?: string;
+  depositAmount?: string;
+  depositMbway?: string;
+  depositHours?: string;
+};
 let messageConfig: MessageConfig | null = null;
 /** Define os modelos personalizados usados por buildWhatsAppLink/buildSmsLink. */
 export function setMessageConfig(cfg: MessageConfig | null) {
   messageConfig = cfg;
 }
 
+/** Dados do sinal (adiantamento). Devolve null enquanto o número MB WAY não estiver definido. */
+export function getDepositConfig(): { amount: string; mbway: string; hours: string } | null {
+  const mbway = messageConfig?.depositMbway?.trim() ?? "";
+  if (!mbway) return null;
+  return {
+    amount: messageConfig?.depositAmount?.trim() || "10",
+    mbway,
+    hours: messageConfig?.depositHours?.trim() || "24",
+  };
+}
+
+function formatDeposit(amount: string, lang: MsgLang): string {
+  const n = Number(amount.replace(",", "."));
+  if (!Number.isFinite(n) || n <= 0) return amount;
+  return lang === "en" ? `€${n.toFixed(2)}` : formatPriceEUR(n);
+}
+
 export function fillTemplate(tpl: string, v: Record<string, string>): string {
   return tpl
-    .replace(/\{(cliente|servico|data|horario|estabelecimento|contato|link)\}/g, (_, k: string) => v[k] ?? "")
+    .replace(/\{(cliente|servico|data|horario|estabelecimento|contato|link|valor|mbway|prazo)\}/g, (_, k: string) => v[k] ?? "")
     .replace(/[ \t]{2,}/g, " ")
     .replace(/ +([.,!?])/g, "$1")
     .trim();
 }
 
 function buildMessage(p: MsgParams, bold: boolean): string {
+  // O pedido de sinal só faz sentido com os dados configurados; nunca cai na mensagem de confirmação.
+  if (p.kind === "deposit" && !messageConfig) return "";
   if (messageConfig) {
     const lang = p.lang ?? detectLang(p.phone);
     const kind = p.kind ?? "confirm";
@@ -196,6 +227,9 @@ function buildMessage(p: MsgParams, bold: boolean): string {
       estabelecimento: messageConfig.businessName,
       contato: lang === "en" ? (messageConfig.contactEn ?? "") : messageConfig.contact,
       link: p.manageUrl ?? "",
+      valor: b(formatDeposit(messageConfig.depositAmount?.trim() || "10", lang)),
+      mbway: b(messageConfig.depositMbway?.trim() ?? ""),
+      prazo: b(messageConfig.depositHours?.trim() || "24"),
     });
   }
   return buildLegacyMessage(p, bold);
