@@ -1,7 +1,7 @@
 import { setMessageConfig, type MessageTemplates } from "@/lib/schedule";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AgendaPanel } from "@/components/painel/AgendaPanel";
 import { ClientesPanel } from "@/components/painel/ClientesPanel";
@@ -16,9 +16,9 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
     meta: [
-      { title: "Painel — Studio Eleve" },
-      { name: "description", content: "Painel restrito de gestão da agenda de Studio Eleve." },
-      { property: "og:title", content: "Painel — Studio Eleve" },
+      { title: "Painel" },
+      { name: "description", content: "Painel restrito de gestão da agenda." },
+      { property: "og:title", content: "Painel" },
       { property: "og:description", content: "Gestão restrita de agenda, serviços e clientes." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -77,10 +77,16 @@ function PainelPage() {
       businessName: msgCfg.company_name ?? "",
       contact: msgCfg.contact_instructions ?? "",
       contactEn: String((msgCfg.message_templates as { contact_en?: string } | null)?.contact_en ?? ""),
+      depositAmount: String((msgCfg.message_templates as { deposit_amount?: string } | null)?.deposit_amount ?? ""),
+      depositMbway: String((msgCfg.message_templates as { deposit_mbway?: string } | null)?.deposit_mbway ?? ""),
+      depositHours: String((msgCfg.message_templates as { deposit_hours?: string } | null)?.deposit_hours ?? ""),
     });
   }
 
-  const companyName = settings?.company_name ?? "Studio Eleve";
+  const companyName = settings?.company_name ?? "";
+  useEffect(() => {
+    if (companyName) document.title = `Painel — ${companyName}`;
+  }, [companyName]);
   const segment = settings?.business_segment?.trim() || "Estética e bem-estar";
 
   return (
