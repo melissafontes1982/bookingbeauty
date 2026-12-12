@@ -1,6 +1,6 @@
 {
-  "name": "Studio Eleve — Painel",
-  "short_name": "Painel",
+  "name": "Painel da agenda",
+  "short_name": "Agenda",
   "start_url": "/painel",
   "scope": "/",
   "display": "standalone",
