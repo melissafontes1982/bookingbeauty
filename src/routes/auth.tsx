@@ -7,16 +7,15 @@ import { supabase } from "@/integrations/supabase/client";
 const AUTHORIZED_EMAILS = [
   "humbertobcabral@gmail.com",
   "melissafontes1982@gmail.com",
-  "hbcabral@gmail.com"
 ];
 
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Acesso restrito — Studio Eleve" },
-      { name: "description", content: "Acesso exclusivo ao painel de Studio Eleve." },
-      { property: "og:title", content: "Acesso restrito — Studio Eleve" },
+      { title: "Acesso restrito" },
+      { name: "description", content: "Acesso exclusivo ao painel de gestão da agenda." },
+      { property: "og:title", content: "Acesso restrito" },
       { property: "og:description", content: "Área administrativa exclusiva da pessoa autorizada." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

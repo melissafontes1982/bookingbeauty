@@ -15,6 +15,13 @@ import {
 import { addDaysISO, formatLongDateBR, todayISO, WEEKDAY_SHORT, weekdayOfDate } from "@/lib/schedule";
 
 export const Route = createFileRoute("/agendamento/$token")({
+  loader: async () => {
+    try {
+      return await getPublicSiteInfo();
+    } catch {
+      return null;
+    }
+  },
   head: () => ({
     meta: [
       { title: "Gerenciar agendamento" },
@@ -56,10 +63,12 @@ function ManagePage() {
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState<string | null>(null);
 
+  const initialSite = Route.useLoaderData();
   const siteInfoFn = useServerFn(getPublicSiteInfo);
   const { data: siteInfo } = useQuery({
     queryKey: ["public-site-info"],
     queryFn: () => siteInfoFn(),
+    ...(initialSite ? { initialData: initialSite } : {}),
   });
   const settings = siteInfo?.settings ?? null;
 
@@ -118,7 +127,7 @@ function ManagePage() {
     <div style={themeToCssVars(settings)} className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-lg px-4 py-8">
         <div className="flex items-center justify-between gap-3">
-          <p className="eyebrow text-xs">{settings?.company_name ?? "Studio Eleve"}</p>
+          <p className="eyebrow text-xs">{settings?.company_name ?? ""}</p>
           <LangSwitch />
         </div>
         <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight">{L("Seu agendamento", "Your booking")}</h1>

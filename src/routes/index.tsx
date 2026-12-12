@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
+import { getPublicSiteInfo } from "@/lib/public-site.functions";
 import { themeToCssVars } from "@/lib/theme";
 import { createPublicBooking, notifyNewBooking } from "@/lib/booking.functions";
 import { LangSwitch, longDate, useLang, weekdayShort, type Lang } from "@/lib/i18n";
@@ -21,15 +22,27 @@ import {
 } from "@/lib/schedule";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
+  // As configurações do estúdio (nome, logótipo, cores) são lidas no servidor, antes de a página
+  // aparecer, para não surgir texto ou cores por omissão durante o carregamento.
+  loader: async () => {
+    try {
+      return await getPublicSiteInfo();
+    } catch {
+      return null;
+    }
+  },
+  head: ({ loaderData }) => {
+    const name = loaderData?.settings?.company_name?.trim();
+    const title = name ? `Agendar online — ${name}` : "Agendar online";
+    return {
     meta: [
-      { title: "Agendar online — Studio Eleve" },
+      { title },
       {
         name: "description",
         content:
           "Escolha seu serviço, veja os horários livres e agende em poucos cliques. Confirmação pelo WhatsApp.",
       },
-      { property: "og:title", content: "Agendar online — Studio Eleve" },
+      { property: "og:title", content: title },
       {
         property: "og:description",
         content: "Agenda online com horários em tempo real e confirmação pelo WhatsApp.",
@@ -37,13 +50,15 @@ export const Route = createFileRoute("/")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-  }),
+    };
+  },
   component: BookingPage,
 });
 
 type Booking = Awaited<ReturnType<typeof createPublicBooking>> & { professionalPhone?: string | null };
 
 function BookingPage() {
+  const initialSite = Route.useLoaderData();
   const lang = useLang();
   const L = (pt: string, en: string) => (lang === "en" ? en : pt);
   const notifyFn = useServerFn(notifyNewBooking);
@@ -84,6 +99,7 @@ function BookingPage() {
 
   const { data: siteInfo } = useQuery({
     queryKey: ["public-site-info"],
+    ...(initialSite ? { initialData: initialSite } : {}),
     queryFn: async () => {
       {
         const [{ data: s }, { data: sch }] = await Promise.all([
@@ -106,7 +122,7 @@ function BookingPage() {
   });
   const settings = siteInfo?.settings ?? null;
 
-  const companyName = settings?.company_name ?? "Studio Eleve";
+  const companyName = settings?.company_name ?? "";
   const segment = settings?.business_segment?.trim() || L("Estética e bem-estar", "Beauty & wellness");
   const contactLink = buildContactWhatsAppLink(settings?.whatsapp_number ?? "");
 
