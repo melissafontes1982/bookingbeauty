@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   DEFAULT_TEMPLATES,
+  DEPOSIT_VARS,
   TEMPLATE_VARS,
   fillTemplate,
   type MessageTemplates,
@@ -15,6 +16,7 @@ const KINDS: { kind: MsgKind; label: string }[] = [
   { kind: "confirm", label: "Confirmação" },
   { kind: "cancel", label: "Cancelamento" },
   { kind: "remind", label: "Lembrete (véspera)" },
+  { kind: "deposit", label: "Pedido de sinal (MB WAY)" },
 ];
 
 const VAR_HELP: Record<string, string> = {
@@ -25,6 +27,9 @@ const VAR_HELP: Record<string, string> = {
   "{estabelecimento}": "Nome do estabelecimento",
   "{contato}": "Instruções de contato",
   "{link}": "Link para gerir a marcação",
+  "{valor}": "Valor do sinal",
+  "{mbway}": "Número MB WAY para a transferência",
+  "{prazo}": "Horas de antecedência para avisar",
 };
 
 type Full = Record<MsgLang, Record<MsgKind, string>>;
@@ -49,6 +54,9 @@ export function MensagensSection() {
   const [business, setBusiness] = useState("");
   const [contactPt, setContactPt] = useState("");
   const [contactEn, setContactEn] = useState("");
+  const [depositAmount, setDepositAmount] = useState("10");
+  const [depositMbway, setDepositMbway] = useState("");
+  const [depositHours, setDepositHours] = useState("24");
   const contact = lang === "en" ? contactEn : contactPt;
   const setContact = lang === "en" ? setContactEn : setContactPt;
   const refs = useRef<Partial<Record<MsgKind, HTMLTextAreaElement | null>>>({});
@@ -71,7 +79,11 @@ export function MensagensSection() {
     setTpls(merge(data.message_templates as MessageTemplates));
     setBusiness(data.company_name ?? "");
     setContactPt(data.contact_instructions ?? "");
-    setContactEn(String((data.message_templates as { contact_en?: string } | null)?.contact_en ?? ""));
+    const mt = data.message_templates as { contact_en?: string; deposit_amount?: string; deposit_mbway?: string; deposit_hours?: string } | null;
+    setContactEn(String(mt?.contact_en ?? ""));
+    setDepositAmount(String(mt?.deposit_amount ?? "10"));
+    setDepositMbway(String(mt?.deposit_mbway ?? ""));
+    setDepositHours(String(mt?.deposit_hours ?? "24"));
   }, [data]);
 
   const save = useMutation({
@@ -79,8 +91,14 @@ export function MensagensSection() {
       const { error } = await supabase
         .from("general_settings")
         .update({
-          company_name: business.trim() || "Studio Eleve",
-          message_templates: { ...tpls, contact_en: contactEn.trim() },
+          company_name: business.trim() || data?.company_name || "O meu estúdio",
+          message_templates: {
+            ...tpls,
+            contact_en: contactEn.trim(),
+            deposit_amount: depositAmount.trim() || "10",
+            deposit_mbway: depositMbway.trim(),
+            deposit_hours: depositHours.trim() || "24",
+          },
           contact_instructions: contactPt.trim(),
           updated_at: new Date().toISOString(),
         })
@@ -114,6 +132,9 @@ export function MensagensSection() {
     estabelecimento: business,
     contato: contact,
     link: "https://…/agendamento/abc",
+    valor: lang === "en" ? `€${(Number(depositAmount.replace(",", ".")) || 10).toFixed(2)}` : `${(Number(depositAmount.replace(",", ".")) || 10).toFixed(2).replace(".", ",")} €`,
+    mbway: depositMbway || "912 345 678",
+    prazo: depositHours || "24",
   };
 
   return (
@@ -140,6 +161,48 @@ export function MensagensSection() {
             className={inputCls}
           />
         </label>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-border p-4">
+        <div>
+          <p className="text-sm font-semibold">Sinal (adiantamento)</p>
+          <p className="mt-0.5 text-xs text-foreground/60">
+            Usado no “Pedir sinal” da Agenda. Defina o número MB WAY para ativar o botão.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="block text-xs font-medium text-foreground/70">
+            Valor do sinal (€)
+            <input
+              inputMode="decimal"
+              value={depositAmount}
+              onChange={(e) => setDepositAmount(e.target.value)}
+              placeholder="10"
+              className={inputCls}
+            />
+          </label>
+          <label className="block text-xs font-medium text-foreground/70">
+            Número MB WAY
+            <input
+              type="tel"
+              inputMode="tel"
+              value={depositMbway}
+              onChange={(e) => setDepositMbway(e.target.value)}
+              placeholder="912 345 678"
+              className={inputCls}
+            />
+          </label>
+          <label className="block text-xs font-medium text-foreground/70">
+            Aviso prévio (horas)
+            <input
+              inputMode="numeric"
+              value={depositHours}
+              onChange={(e) => setDepositHours(e.target.value)}
+              placeholder="24"
+              className={inputCls}
+            />
+          </label>
+        </div>
       </div>
 
       <div className="inline-flex rounded-xl border border-border p-1">
@@ -177,7 +240,7 @@ export function MensagensSection() {
             className={inputCls}
           />
           <div className="flex flex-wrap gap-1.5">
-            {TEMPLATE_VARS.map((v) => (
+            {(kind === "deposit" ? [...TEMPLATE_VARS, ...DEPOSIT_VARS] : [...TEMPLATE_VARS]).map((v) => (
               <button
                 key={v}
                 type="button"

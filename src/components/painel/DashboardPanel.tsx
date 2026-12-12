@@ -204,7 +204,7 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
   }, [monthAppointments, priceById, today]);
 
   const pendingReminders = (tomorrowList ?? []).filter((a) => !sent[a.id]).length;
-  const companyName = settings?.company_name ?? "Studio Eleve";
+  const companyName = settings?.company_name ?? "";
   const ready = monthAppointments !== undefined && services !== undefined;
   const money = (v: number) => (ready ? formatPriceEUR(v) : "—");
 
@@ -212,7 +212,7 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-2xl font-semibold tracking-tight">Dashboard</h2>
-        <p className="mt-1 text-sm text-foreground/60">Visão geral do {companyName}</p>
+        <p className="mt-1 text-sm text-foreground/60">{companyName ? `Visão geral do ${companyName}` : "Visão geral"}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

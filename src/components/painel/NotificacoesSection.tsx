@@ -44,7 +44,7 @@ function isStandalone() {
 function friendlyError(e: unknown): string {
   if (e instanceof Error) {
     if (e.name === "NotAllowedError") {
-      return "Permissão negada. No iPhone: Definições → Notificações → Studio Eleve → Permitir notificações. Depois volte a tentar.";
+      return "Permissão negada. No iPhone: Definições → Notificações → (o nome desta app) → Permitir notificações. Depois volte a tentar.";
     }
     if (e.name === "AbortError" || e.name === "InvalidAccessError" || /applicationServerKey|P-256|pattern/i.test(e.message)) {
       return `A chave de notificações do site não é aceite (${e.name}). Confirme a variável VITE_VAPID_PUBLIC_KEY no Vercel.`;
@@ -98,7 +98,7 @@ export function NotificacoesSection() {
       const perm = await Notification.requestPermission();
       if (perm !== "granted") {
         throw new Error(
-          "Permissão não concedida. No iPhone: Definições → Notificações → Studio Eleve → Permitir notificações. Depois volte a tentar.",
+          "Permissão não concedida. No iPhone: Definições → Notificações → (o nome desta app) → Permitir notificações. Depois volte a tentar.",
         );
       }
       const reg = await navigator.serviceWorker.register("/push-sw.js");

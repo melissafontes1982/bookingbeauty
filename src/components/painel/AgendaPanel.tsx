@@ -17,6 +17,7 @@ import {
   todayISO,
   weekdayOfDate,
   WEEKDAY_SHORT,
+  getDepositConfig,
 } from "@/lib/schedule";
 
 type View = "dia" | "semana" | "mes";
@@ -80,6 +81,15 @@ export function AgendaPanel() {
   const cancel = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("appointments").update({ status: "cancelado" }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["appointments"] }),
+  });
+
+  // "pendente" = sinal pedido, a aguardar o pagamento. Passa a "confirmado" ao enviar a confirmação.
+  const setStatus = useMutation({
+    mutationFn: async (v: { id: string; from: string; to: string }) => {
+      const { error } = await supabase.from("appointments").update({ status: v.to }).eq("id", v.id).eq("status", v.from);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["appointments"] }),
@@ -274,7 +284,14 @@ export function AgendaPanel() {
             {items.map((item) => (
               <div key={item.id} className="glass-soft rounded-2xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold">{item.client_name}</p>
+                  <p className="text-sm font-semibold">
+                    {item.client_name}
+                    {item.status === "pendente" ? (
+                      <span className="ml-2 rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-100">
+                        Aguardando sinal
+                      </span>
+                    ) : null}
+                  </p>
                   <span
                     className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                       item.status === "cancelado"
@@ -296,6 +313,37 @@ export function AgendaPanel() {
                     value={langs[item.id] ?? detectLang(item.client_phone)}
                     onChange={(l) => setLangs({ ...langs, [item.id]: l })}
                   />
+                  {item.status === "confirmado" || item.status === "pendente" ? (
+                    getDepositConfig() ? (
+                      <a
+                        href={buildWhatsAppLink({
+                          phone: item.client_phone,
+                          clientName: item.client_name,
+                          serviceName: item.service_name,
+                          date: item.appointment_date,
+                          time: item.start_time.slice(0, 5),
+                          kind: "deposit",
+                          lang: langs[item.id] ?? detectLang(item.client_phone),
+                        })}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => {
+                          if (item.status === "confirmado") setStatus.mutate({ id: item.id, from: "confirmado", to: "pendente" });
+                        }}
+                        className="flex-1 basis-full rounded-xl border border-amber-500/60 bg-amber-500/15 px-4 py-3 text-center text-xs font-semibold text-amber-900 sm:flex-none sm:basis-auto sm:py-2 dark:text-amber-100"
+                      >
+                        {item.status === "pendente" ? "Voltar a pedir sinal (MB WAY)" : "Pedir sinal (MB WAY)"}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => window.alert("Para pedir o sinal, defina primeiro o número MB WAY em Config → Mensagens.")}
+                        className="flex-1 basis-full rounded-xl border border-dashed border-border px-4 py-3 text-center text-xs font-semibold text-foreground/60 sm:flex-none sm:basis-auto sm:py-2"
+                      >
+                        Pedir sinal (MB WAY)
+                      </button>
+                    )
+                  ) : null}
                   <a
                     href={buildWhatsAppLink({
                       phone: item.client_phone,
@@ -311,6 +359,9 @@ export function AgendaPanel() {
                     })}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() => {
+                      if (item.status === "pendente") setStatus.mutate({ id: item.id, from: "pendente", to: "confirmado" });
+                    }}
                     className="flex-1 basis-full rounded-xl bg-primary px-4 py-3 text-center text-xs font-semibold text-primary-foreground sm:flex-none sm:basis-auto sm:py-2"
                   >
                     {item.status === "cancelado"
