@@ -169,7 +169,9 @@ function ManagePage() {
               {longDate(lang, booking.date)} {L("às", "at")} {booking.time}
             </p>
             <p className="mt-2 inline-block rounded-full bg-mist px-3 py-1 text-xs font-semibold capitalize">
-              {lang === "en" ? ({ confirmado: "confirmed", cancelado: "cancelled", pendente: "pending", concluido: "completed" } as Record<string, string>)[booking.status] ?? booking.status : booking.status}
+              {lang === "en"
+                ? ({ confirmado: "confirmed", cancelado: "cancelled", pendente: "pending", concluido: "completed", faltou: "no-show" } as Record<string, string>)[booking.status] ?? booking.status
+                : ({ faltou: "não compareceu" } as Record<string, string>)[booking.status] ?? booking.status}
             </p>
             {notice && <p className="mt-3 text-sm font-semibold text-brand">{notice}</p>}
             {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
