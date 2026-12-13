@@ -13,7 +13,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
-import { addDaysISO, buildWhatsAppLink, detectLang, formatPriceEUR, todayISO } from "@/lib/schedule";
+import { addDaysISO, buildWhatsAppLink, detectLang, formatPriceEUR, isRealized, todayISO } from "@/lib/schedule";
 import { NovaMarcacaoDialog } from "./NovaMarcacaoDialog";
 
 export type DashboardTarget = "agenda" | "servicos" | "clientes";
@@ -72,6 +72,11 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
   }, [today]);
 
   const [newOpen, setNewOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
   const [sent, setSent] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -128,7 +133,7 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
     queryFn: async () => {
       const { data, error } = await supabase
         .from("appointments")
-        .select("id, appointment_date, status, service_id")
+        .select("id, appointment_date, end_time, status, service_id")
         .gte("appointment_date", monthStart)
         .lte("appointment_date", monthEnd);
       if (error) throw error;
@@ -186,11 +191,14 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
   );
   const priceOf = (serviceId: string | null) => (serviceId ? (priceById.get(serviceId) ?? 0) : 0);
 
-  // "Realizado" = marcações concluídas. "Previsto" = todas as não canceladas.
+  // "Realizado" = concluídas + confirmadas cujo horário final já passou (mesmo sem carregar em "Concluir").
+  // "Previsto" = todas as não canceladas.
   const totals = useMemo(() => {
-    const sum = (list: { status: string; service_id: string | null }[], onlyDone: boolean) =>
+    const now = new Date();
+    type Row = { status: string; service_id: string | null; appointment_date: string; end_time: string };
+    const sum = (list: Row[], onlyDone: boolean) =>
       list
-        .filter((a) => a.status !== "cancelado" && (!onlyDone || a.status === "concluido"))
+        .filter((a) => a.status !== "cancelado" && (!onlyDone || isRealized(a, now)))
         .reduce((acc, a) => acc + priceOf(a.service_id), 0);
     const month = monthAppointments ?? [];
     const day = month.filter((a) => a.appointment_date === today);
@@ -201,7 +209,7 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
       monthExpected: sum(month, false),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [monthAppointments, priceById, today]);
+  }, [monthAppointments, priceById, today, tick]);
 
   const pendingReminders = (tomorrowList ?? []).filter((a) => !sent[a.id]).length;
   const companyName = settings?.company_name ?? "";
