@@ -49,6 +49,11 @@ export function todayISO(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+/** A marcação já começou? (data + hora de início já passaram, na hora local) */
+export function hasStarted(isoDate: string, startTime: string, now: Date = new Date()): boolean {
+  return hasEnded(isoDate, startTime, now);
+}
+
 /** Já passou o horário final desta marcação? Compara a data e a hora final com a hora local. */
 export function hasEnded(isoDate: string, endTime: string, now: Date = new Date()): boolean {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -69,6 +74,27 @@ export function isRealized(
 ): boolean {
   if (a.status === "concluido") return true;
   return a.status === "confirmado" && hasEnded(a.appointment_date, a.end_time, now);
+}
+
+type CashRow = { status: string; appointment_date: string; end_time: string; deposit_amount?: number | null };
+
+/**
+ * Valor que já entrou no caixa por esta marcação.
+ * - cancelada: 0
+ * - faltou ("Não compareceu"): só o sinal recebido, nunca o valor do serviço
+ * - restantes: o valor do serviço, se já foi realizada (ver isRealized)
+ */
+export function realizedValue(a: CashRow, servicePrice: number, now: Date = new Date()): number {
+  if (a.status === "cancelado") return 0;
+  if (a.status === "faltou") return Number(a.deposit_amount ?? 0) || 0;
+  return isRealized(a, now) ? servicePrice : 0;
+}
+
+/** Valor previsto: tudo o que não foi cancelado. Numa falta, só conta o sinal. */
+export function expectedValue(a: CashRow, servicePrice: number): number {
+  if (a.status === "cancelado") return 0;
+  if (a.status === "faltou") return Number(a.deposit_amount ?? 0) || 0;
+  return servicePrice;
 }
 
 export function addDaysISO(isoDate: string, days: number): string {
