@@ -63,7 +63,7 @@ function Inner({
   const [moved, setMoved] = useState<{ date: string; time: string } | null>(null);
 
   const currentTime = target.start_time.slice(0, 5);
-  const canReschedule = target.status !== "cancelado" && target.status !== "concluido";
+  const canReschedule = target.status !== "cancelado" && target.status !== "concluido" && target.status !== "faltou";
 
   const { data: slots, isFetching } = useQuery({
     queryKey: ["slots-remarcar", target.id, date],

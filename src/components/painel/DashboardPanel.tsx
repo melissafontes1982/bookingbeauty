@@ -13,7 +13,15 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
-import { addDaysISO, buildWhatsAppLink, detectLang, formatPriceEUR, isRealized, todayISO } from "@/lib/schedule";
+import {
+  addDaysISO,
+  buildWhatsAppLink,
+  detectLang,
+  expectedValue,
+  formatPriceEUR,
+  realizedValue,
+  todayISO,
+} from "@/lib/schedule";
 import { NovaMarcacaoDialog } from "./NovaMarcacaoDialog";
 
 export type DashboardTarget = "agenda" | "servicos" | "clientes";
@@ -133,7 +141,7 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
     queryFn: async () => {
       const { data, error } = await supabase
         .from("appointments")
-        .select("id, appointment_date, end_time, status, service_id")
+        .select("*")
         .gte("appointment_date", monthStart)
         .lte("appointment_date", monthEnd);
       if (error) throw error;
@@ -192,21 +200,19 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
   const priceOf = (serviceId: string | null) => (serviceId ? (priceById.get(serviceId) ?? 0) : 0);
 
   // "Realizado" = concluídas + confirmadas cujo horário final já passou (mesmo sem carregar em "Concluir").
-  // "Previsto" = todas as não canceladas.
+  // Uma falta ("Não compareceu") só conta o sinal recebido, nunca o valor do serviço.
+  // "Previsto" = tudo o que não foi cancelado.
   const totals = useMemo(() => {
     const now = new Date();
-    type Row = { status: string; service_id: string | null; appointment_date: string; end_time: string };
-    const sum = (list: Row[], onlyDone: boolean) =>
-      list
-        .filter((a) => a.status !== "cancelado" && (!onlyDone || isRealized(a, now)))
-        .reduce((acc, a) => acc + priceOf(a.service_id), 0);
     const month = monthAppointments ?? [];
     const day = month.filter((a) => a.appointment_date === today);
+    const done = (list: typeof month) => list.reduce((acc, a) => acc + realizedValue(a, priceOf(a.service_id), now), 0);
+    const expected = (list: typeof month) => list.reduce((acc, a) => acc + expectedValue(a, priceOf(a.service_id)), 0);
     return {
-      dayDone: sum(day, true),
-      dayExpected: sum(day, false),
-      monthDone: sum(month, true),
-      monthExpected: sum(month, false),
+      dayDone: done(day),
+      dayExpected: expected(day),
+      monthDone: done(month),
+      monthExpected: expected(month),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthAppointments, priceById, today, tick]);
@@ -296,7 +302,14 @@ export function DashboardPanel({ onNavigate }: { onNavigate: (target: DashboardT
               {todayList.map((a) => (
                 <li key={a.id} className="glass-soft flex items-center gap-3 rounded-2xl p-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{a.client_name}</p>
+                    <p className="truncate text-sm font-semibold">
+                      {a.client_name}
+                      {a.status === "faltou" ? (
+                        <span className="ml-2 rounded-full bg-foreground/10 px-2 py-0.5 text-[11px] font-semibold text-foreground/70">
+                          Faltou
+                        </span>
+                      ) : null}
+                    </p>
                     <p className="truncate text-xs text-foreground/60">{a.service_name}</p>
                   </div>
                   <span className="font-display text-base font-semibold">{a.start_time.slice(0, 5)}</span>

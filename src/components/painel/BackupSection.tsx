@@ -110,6 +110,7 @@ export function BackupSection() {
         status: nul(r["status"]) ?? "confirmado",
         notes: nul(r["notes"]),
         buffer_min: Number(r["buffer_min"] ?? svc?.["buffer_min"] ?? 0) || 0,
+        deposit_amount: Number(r["deposit_amount"] ?? 0) || 0,
         service_id: (nul(r["service_id"]) && services.some((s) => s["id"] === r["service_id"]) ? r["service_id"] : (svc?.["id"] as string | undefined)) ?? null,
         client_id: nul(r["client_id"]) && clientIds.has(r["client_id"]!) ? r["client_id"]! : null,
       };

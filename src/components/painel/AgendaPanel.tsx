@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { LembretesSection } from "./LembretesSection";
 import { ExcluirOuRemarcarDialog, type RemarcarTarget } from "./ExcluirOuRemarcarDialog";
+import { FaltaDialog, type FaltaTarget } from "./FaltaDialog";
 import { NovaMarcacaoDialog } from "./NovaMarcacaoDialog";
 import { LangToggle } from "./LangToggle";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +19,8 @@ import {
   weekdayOfDate,
   WEEKDAY_SHORT,
   getDepositConfig,
+  formatPriceEUR,
+  hasStarted,
 } from "@/lib/schedule";
 
 type View = "dia" | "semana" | "mes";
@@ -38,6 +41,7 @@ export function AgendaPanel() {
   const [langs, setLangs] = useState<Record<string, MsgLang>>({});
   const [newOpen, setNewOpen] = useState(false);
   const [target, setTarget] = useState<RemarcarTarget | null>(null);
+  const [faltaTarget, setFaltaTarget] = useState<FaltaTarget | null>(null);
 
   const range = useMemo(() => {
     if (view === "dia") return { from: anchor, to: anchor };
@@ -90,6 +94,18 @@ export function AgendaPanel() {
   const setStatus = useMutation({
     mutationFn: async (v: { id: string; from: string; to: string }) => {
       const { error } = await supabase.from("appointments").update({ status: v.to }).eq("id", v.id).eq("status", v.from);
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["appointments"] }),
+  });
+
+  const undoFalta = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from("appointments")
+        .update({ status: "confirmado", deposit_amount: 0 })
+        .eq("id", id)
+        .eq("status", "faltou");
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["appointments"] }),
@@ -286,6 +302,12 @@ export function AgendaPanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold">
                     {item.client_name}
+                    {item.status === "faltou" ? (
+                      <span className="ml-2 rounded-full bg-foreground/10 px-2 py-0.5 text-[11px] font-semibold text-foreground/70">
+                        Não compareceu
+                        {item.deposit_amount > 0 ? ` · sinal ${formatPriceEUR(Number(item.deposit_amount))}` : ""}
+                      </span>
+                    ) : null}
                     {item.status === "pendente" ? (
                       <span className="ml-2 rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-100">
                         Aguardando sinal
@@ -344,6 +366,8 @@ export function AgendaPanel() {
                       </button>
                     )
                   ) : null}
+                  {item.status !== "faltou" ? (
+                    <>
                   <a
                     href={buildWhatsAppLink({
                       phone: item.client_phone,
@@ -385,7 +409,9 @@ export function AgendaPanel() {
                   >
                     {item.status === "cancelado" ? "Avisar Cancelamento por SMS" : "Enviar SMS"}
                   </a>
-                  {item.status !== "cancelado" && item.status !== "concluido" ? (
+                    </>
+                  ) : null}
+                  {item.status !== "cancelado" && item.status !== "concluido" && item.status !== "faltou" ? (
                     <button
                       type="button"
                       onClick={() => complete.mutate(item)}
@@ -394,7 +420,26 @@ export function AgendaPanel() {
                       Concluir
                     </button>
                   ) : null}
-                  {item.status !== "cancelado" ? (
+                  {(item.status === "confirmado" || item.status === "pendente") &&
+                  hasStarted(item.appointment_date, item.start_time) ? (
+                    <button
+                      type="button"
+                      onClick={() => setFaltaTarget(item)}
+                      className="glass-soft flex-1 rounded-xl px-4 py-3 text-xs font-semibold text-foreground/70 sm:flex-none sm:py-2"
+                    >
+                      Não compareceu
+                    </button>
+                  ) : null}
+                  {item.status === "faltou" ? (
+                    <button
+                      type="button"
+                      onClick={() => undoFalta.mutate(item.id)}
+                      className="glass-soft flex-1 rounded-xl px-4 py-3 text-xs font-semibold text-foreground/70 sm:flex-none sm:py-2"
+                    >
+                      Desfazer falta
+                    </button>
+                  ) : null}
+                  {item.status !== "cancelado" && item.status !== "faltou" ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -430,6 +475,7 @@ export function AgendaPanel() {
           </div>
         ))
       )}
+      <FaltaDialog target={faltaTarget} onClose={() => setFaltaTarget(null)} />
       <ExcluirOuRemarcarDialog
         target={target}
         onClose={() => setTarget(null)}
