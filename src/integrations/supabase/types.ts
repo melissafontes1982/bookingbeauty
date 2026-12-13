@@ -22,6 +22,7 @@ export type Database = {
           client_name: string
           client_phone: string
           created_at: string
+          deposit_amount: number
           end_time: string
           id: string
           manage_token: string
@@ -40,6 +41,7 @@ export type Database = {
           client_name: string
           client_phone: string
           created_at?: string
+          deposit_amount?: number
           end_time: string
           id?: string
           manage_token?: string
@@ -58,6 +60,7 @@ export type Database = {
           client_name?: string
           client_phone?: string
           created_at?: string
+          deposit_amount?: number
           end_time?: string
           id?: string
           manage_token?: string
