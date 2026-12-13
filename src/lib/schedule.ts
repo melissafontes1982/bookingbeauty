@@ -49,6 +49,28 @@ export function todayISO(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+/** Já passou o horário final desta marcação? Compara a data e a hora final com a hora local. */
+export function hasEnded(isoDate: string, endTime: string, now: Date = new Date()): boolean {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  if (isoDate < today) return true;
+  if (isoDate > today) return false;
+  const [h = 0, m = 0] = endTime.split(":").map(Number);
+  return h * 60 + m <= now.getHours() * 60 + now.getMinutes();
+}
+
+/**
+ * Conta como atendimento realizado (entra no caixa): as marcações concluídas e as confirmadas cujo
+ * horário final já passou, mesmo que ninguém tenha carregado em "Concluir".
+ * Nunca conta canceladas, nem "pendentes" (sinal pedido e confirmação ainda não enviada).
+ */
+export function isRealized(
+  a: { status: string; appointment_date: string; end_time: string },
+  now: Date = new Date(),
+): boolean {
+  if (a.status === "concluido") return true;
+  return a.status === "confirmado" && hasEnded(a.appointment_date, a.end_time, now);
+}
+
 export function addDaysISO(isoDate: string, days: number): string {
   const [y, m, d] = parseISO(isoDate);
   const dt = new Date(Date.UTC(y, m - 1, d));
